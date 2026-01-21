@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>欠席情報一覧</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Yu Gothic', 'Hiragino Sans', sans-serif;
+            background: #fafafa;
+            min-height: 100vh;
+            padding: 16px;
+            color: #333;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 32px;
+            padding: 24px 16px;
+        }
+
+        h1 {
+            font-size: 1.75rem;
+            margin-bottom: 8px;
+            color: #222;
+            font-weight: 600;
+        }
+
+        .update-time {
+            font-size: 0.85rem;
+            color: #888;
+            margin-top: 4px;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            background: #333;
+            border: none;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 500;
+            transition: background 0.2s;
+        }
+
+        button:hover {
+            background: #555;
+        }
+
+        button:active {
+            background: #222;
+        }
+
+        .search-box {
+            flex: 1;
+            min-width: 200px;
+            padding: 10px 14px;
+            border-radius: 6px;
+            border: 1px solid #ddd;
+            background: white;
+            font-size: 0.9rem;
+        }
+
+        .search-box:focus {
+            outline: none;
+            border-color: #666;
+        }
+
+        .search-box::placeholder {
+            color: #aaa;
+        }
+
+        .stats {
+            background: white;
+            border: 1px solid #e0e0e0;
+            border-radius: 6px;
+            padding: 12px 16px;
+            margin-bottom: 20px;
+            text-align: center;
+            font-size: 0.9rem;
+            color: #666;
+        }
+
+        .card-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+
+        .absence-card {
+            background: white;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 20px;
+            transition: box-shadow 0.2s;
+        }
+
+        .absence-card:hover {
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+        }
+
+        .name {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin-bottom: 14px;
+            color: #222;
+        }
+
+        .info-row {
+            margin-bottom: 10px;
+            font-size: 0.9rem;
+            line-height: 1.6;
+        }
+
+        .info-label {
+            color: #888;
+            margin-bottom: 4px;
+        }
+
+        .info-value {
+            color: #333;
+        }
+
+        .date {
+            background: #f5f5f5;
+            color: #555;
+            padding: 4px 10px;
+            border-radius: 4px;
+            display: inline-block;
+            font-weight: 500;
+            font-size: 0.85rem;
+        }
+
+        .loading, .error, .no-data {
+            text-align: center;
+            padding: 40px 20px;
+            background: white;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+        }
+
+        .loading {
+            color: #888;
+        }
+
+        .error {
+            background: #fff5f5;
+            border-color: #ffcccc;
+            color: #c33;
+        }
+
+        .no-data {
+            color: #888;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>欠席情報一覧</h1>
+            <div class="update-time" id="updateTime">読み込み中...</div>
+        </header>
+
+        <div class="controls">
+            <input type="text" class="search-box" id="searchBox" placeholder="名前や理由で検索">
+            <button onclick="loadData()">更新</button>
+        </div>
+
+        <div class="stats" id="stats"></div>
+
+        <div id="content">
+            <div class="loading">データを読み込んでいます...</div>
+        </div>
+    </div>
+
+    <script>
+        const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyV2CE5HJw1WMjcBgyPJ45Ar3kaOZXlG-o2ki2fHIFQkr5JBPT6m0HzZxa05lacXWNyJw/exec';
+        
+        let allData = [];
+
+        async function loadData() {
+            const content = document.getElementById('content');
+            content.innerHTML = '<div class="loading">データを読み込んでいます...</div>';
+
+            try {
+                const response = await fetch(SCRIPT_URL);
+                if (!response.ok) throw new Error('データの取得に失敗しました');
+                
+                const rawData = await response.json();
+                
+                // 今日の日付を取得（時刻を0:00:00にリセット）
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+                
+                // 今日以降のデータのみフィルタリング
+                allData = rawData.filter(item => {
+                    if (!item.date) return false;
+                    
+                    let dateObj;
+                    if (item.date instanceof Date) {
+                        dateObj = new Date(item.date);
+                    } else if (typeof item.date === 'string') {
+                        dateObj = new Date(item.date);
+                    } else {
+                        return false;
+                    }
+                    
+                    if (isNaN(dateObj.getTime())) return false;
+                    
+                    dateObj.setHours(0, 0, 0, 0);
+                    return dateObj >= today;
+                });
+                
+                displayData(allData);
+                updateStats(allData);
+                updateTime();
+            } catch (error) {
+                content.innerHTML = `<div class="error">エラー: ${error.message}<br>Google Apps ScriptのURLを確認してください</div>`;
+            }
+        }
+
+        function displayData(data) {
+            const content = document.getElementById('content');
+            
+            if (data.length === 0) {
+                content.innerHTML = '<div class="no-data">欠席情報はありません</div>';
+                return;
+            }
+
+            const cardsHTML = data.map(item => `
+                <div class="absence-card">
+                    <div class="name">${escapeHtml(item.name)}</div>
+                    <div class="info-row">
+                        <div class="info-label">理由</div>
+                        <div class="info-value">${escapeHtml(item.reason || '未記入')}</div>
+                    </div>
+                    <div class="info-row">
+                        <div class="info-label">欠席日</div>
+                        <div class="info-value">
+                            <span class="date">${formatDate(item.date)}</span>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+
+            content.innerHTML = `<div class="card-grid">${cardsHTML}</div>`;
+        }
+
+        function updateStats(data) {
+            const stats = document.getElementById('stats');
+            stats.textContent = `合計 ${data.length} 件`;
+        }
+
+        function updateTime() {
+            const now = new Date();
+            const timeStr = now.toLocaleString('ja-JP', {
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            });
+            document.getElementById('updateTime').textContent = `最終更新: ${timeStr}`;
+        }
+
+        function formatDate(date) {
+            if (!date) return '未設定';
+            
+            let dateObj;
+            if (date instanceof Date) {
+                dateObj = date;
+            } else if (typeof date === 'string') {
+                dateObj = new Date(date);
+            } else {
+                return date.toString();
+            }
+            
+            if (isNaN(dateObj.getTime())) {
+                return date.toString();
+            }
+            
+            const month = dateObj.getMonth() + 1;
+            const day = dateObj.getDate();
+            return `${month}月${day}日`;
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        document.getElementById('searchBox').addEventListener('input', (e) => {
+            const searchTerm = e.target.value.toLowerCase();
+            const filtered = allData.filter(item => 
+                item.name.toLowerCase().includes(searchTerm) ||
+                (item.reason && item.reason.toLowerCase().includes(searchTerm))
+            );
+            displayData(filtered);
+            updateStats(filtered);
+        });
+
+        loadData();
+    </script>
+</body>
+</html>
